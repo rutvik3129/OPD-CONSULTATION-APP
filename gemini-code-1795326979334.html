@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shiv Clinic - Medical Records</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="manifest" id="manifest-link">
+    <style>
+        /* Custom scrollbar for table if it overflows on mobile */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #111; 
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #DAA520; 
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #FFD700; 
+        }
+        /* Input autofill styling for dark mode */
+        input:-webkit-autofill,
+        input:-webkit-autofill:hover, 
+        input:-webkit-autofill:focus, 
+        input:-webkit-autofill:active{
+            -webkit-box-shadow: 0 0 0 30px #1a1a1a inset !important;
+            -webkit-text-fill-color: #FFD700 !important;
+        }
+    </style>
+</head>
+<body class="bg-black text-[#FFD700] font-sans min-h-screen">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-4 right-4 z-50 transform transition-all duration-300 translate-y-[-150%] opacity-0 bg-gray-900 border border-[#DAA520] text-[#FFD700] px-4 py-3 rounded shadow-lg max-w-sm">
+        <div class="flex items-center">
+            <svg id="toastIcon" class="w-6 h-6 mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <span id="toastMessage">Notification message</span>
+        </div>
+    </div>
+
+    <!-- Login Container -->
+    <div id="loginContainer" class="min-h-screen flex flex-col items-center justify-center p-4">
+        <div class="bg-[#111] border border-[#DAA520] rounded-xl p-8 shadow-[0_0_15px_rgba(218,165,32,0.15)] w-full max-w-md text-center">
+            <h1 class="text-4xl font-bold tracking-wider uppercase mb-2 drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]">Shiv Clinic</h1>
+            <p class="text-[#DAA520] mb-8 text-lg">Staff Portal Login</p>
+            
+            <form id="loginForm" class="space-y-5 text-left">
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-300" for="username">Username</label>
+                    <input type="text" id="username" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-3 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1 text-gray-300" for="password">Password</label>
+                    <input type="password" id="password" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-3 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                </div>
+                <button type="submit" class="w-full bg-[#DAA520] hover:bg-[#FFD700] text-black font-bold py-3 px-4 rounded-md transition-all duration-200 transform hover:scale-[1.02] mt-4 shadow-lg shadow-[#DAA520]/20">
+                    Sign In
+                </button>
+            </form>
+            <div id="loginError" class="text-red-500 text-sm mt-4 hidden bg-red-900/20 border border-red-900 p-2 rounded">
+                Invalid username or password.
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div id="appContainer" class="hidden max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-10 border-b border-[#DAA520]/30 pb-6">
+            <div class="text-center md:text-left mb-4 md:mb-0">
+                <h1 class="text-3xl md:text-4xl font-bold tracking-wider uppercase mb-1 drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]">Shiv Clinic</h1>
+                <p class="text-[#DAA520] text-sm">Patient Medical Data Portal</p>
+                <div id="authStatus" class="mt-1 text-xs text-gray-400">Initializing secure storage &amp; Supabase...</div>
+            </div>
+            <div class="flex items-center space-x-6">
+                <div class="text-right hidden sm:block">
+                    <p class="text-xs text-gray-400">Logged in as:</p>
+                    <p id="currentUserDisplay" class="text-[#FFD700] font-bold capitalize tracking-wide">Admin</p>
+                </div>
+                
+                <button id="installAppBtn" class="hidden bg-green-700 hover:bg-green-600 border border-green-500 text-white px-4 py-2 rounded-md transition-colors text-sm flex items-center shadow-md animate-pulse">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Install App
+                </button>
+
+                <button id="logoutBtn" class="bg-gray-900 hover:bg-red-900 hover:text-white hover:border-red-700 text-gray-300 px-4 py-2 rounded-md transition-colors border border-gray-700 text-sm flex items-center shadow-md">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                    Logout
+                </button>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex space-x-4 mb-8 border-b border-gray-800 pb-2">
+            <button id="navDataManagement" class="text-[#DAA520] font-semibold border-b-2 border-[#DAA520] pb-2 px-4 transition-colors">Data Management</button>
+            <button id="navDoctorProfile" class="text-gray-400 hover:text-[#FFD700] pb-2 px-4 transition-colors border-b-2 border-transparent">Doctor Profile</button>
+        </div>
+
+        <!-- Doctor Profile Section -->
+        <div id="doctorProfileSection" class="hidden bg-[#111] border border-[#DAA520] rounded-xl p-8 shadow-[0_0_15px_rgba(218,165,32,0.15)] max-w-3xl mx-auto">
+            <h2 class="text-2xl font-semibold mb-6 border-b border-[#DAA520] pb-2">Doctor Profile Settings</h2>
+            <form id="profileForm" class="space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-gray-300">Doctor Name</label>
+                        <input type="text" id="profName" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700]">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-gray-300">Specialization</label>
+                        <input type="text" id="profSpec" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700]">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-gray-300">Contact Number</label>
+                        <input type="tel" id="profContact" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700]">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-gray-300">Email Address</label>
+                        <input type="email" id="profEmail" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700]">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium mb-1 text-gray-300">Clinic Address</label>
+                        <textarea id="profAddress" rows="2" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] resize-none"></textarea>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium mb-1 text-gray-300">Professional Bio / Notes</label>
+                        <textarea id="profBio" rows="4" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] resize-none"></textarea>
+                    </div>
+                </div>
+                <button type="submit" id="saveProfileBtn" class="w-full bg-[#DAA520] hover:bg-[#FFD700] text-black font-bold py-3 px-4 rounded-md transition-all duration-200 transform hover:scale-[1.02]">
+                    Save Profile Information
+                </button>
+            </form>
+
+            <!-- PRESCRIPTION TEMPLATES -->
+            <div class="mt-10 border-t border-[#DAA520] pt-8">
+                <h3 class="text-xl font-semibold mb-4 text-[#FFD700]">Manage Prescription Templates</h3>
+                <p class="text-sm text-gray-400 mb-4">Save common medications to local storage &amp; Supabase to easily add them to patient records later.</p>
+                <div class="flex space-x-2 mb-4">
+                    <input type="text" id="newMedTemplate" placeholder="e.g., Paracetamol 500mg (1-1-1)" class="flex-1 bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700]">
+                    <button type="button" id="addMedTemplateBtn" class="bg-gray-800 hover:bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded transition-colors">Add</button>
+                </div>
+                <div id="medTemplatesList" class="flex flex-wrap gap-2">
+                    <!-- Dynamic templates populated from storage -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Management Section -->
+        <div id="dataManagementSection" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Left Column: Add Patient Form -->
+            <div class="lg:col-span-1">
+                <div class="bg-[#111] border border-[#DAA520] rounded-xl p-6 shadow-[0_0_15px_rgba(218,165,32,0.15)]">
+                    <h2 class="text-2xl font-semibold mb-6 border-b border-[#DAA520] pb-2">New Patient Record</h2>
+                    
+                    <form id="patientForm" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-1" for="patientName">Patient Name</label>
+                            <input type="text" id="patientName" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-1" for="patientAge">Age</label>
+                                <input type="number" id="patientAge" min="0" max="150" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1" for="patientDate">Date</label>
+                                <input type="date" id="patientDate" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1" for="patientContact">Contact Number</label>
+                            <input type="tel" id="patientContact" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-1" for="amountPaid">Amount Paid (₹)</label>
+                                <input type="number" id="amountPaid" min="0" step="0.01" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1" for="paymentMethod">Method</label>
+                                <select id="paymentMethod" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                                    <option value="Cash">Cash</option>
+                                    <option value="UPI">UPI</option>
+                                    <option value="Card">Card</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1" for="paymentStatus">Status</label>
+                                <select id="paymentStatus" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                                    <option value="Fully Paid">Fully Paid</option>
+                                    <option value="Partial">Partial</option>
+                                    <option value="Pending">Pending</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1" for="patientDiagnosis">Diagnosis</label>
+                            <input type="text" id="patientDiagnosis" list="commonDiagnosis" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors">
+                            <datalist id="commonDiagnosis">
+                                <option value="Viral Fever"></option>
+                                <option value="Hypertension"></option>
+                                <option value="Type 2 Diabetes Mellitus"></option>
+                                <option value="Upper Respiratory Tract Infection"></option>
+                                <option value="Gastroenteritis"></option>
+                            </datalist>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1" for="patientInvestigations">Investigations (Lab/Radio)</label>
+                            <input type="text" id="patientInvestigations" class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors" placeholder="e.g., CBC, Chest X-Ray">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1" for="patientMeds">Prescription / Medications</label>
+                            <div class="flex flex-wrap gap-2 mb-2" id="quickMedsContainer">
+                                <!-- Dynamic quick meds go here -->
+                            </div>
+                            <textarea id="patientMeds" rows="4" required class="w-full bg-[#1a1a1a] border border-gray-700 rounded-md px-3 py-2 text-[#FFD700] focus:outline-none focus:border-[#FFD700] focus:ring-1 focus:ring-[#FFD700] transition-colors resize-none"></textarea>
+                        </div>
+
+                        <button type="submit" id="submitBtn" class="w-full bg-[#DAA520] hover:bg-[#FFD700] text-black font-bold py-3 px-4 rounded-md transition-all duration-200 transform hover:scale-[1.02] mt-4">
+                            Save Record
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right Column: Dashboard / Table -->
+            <div class="lg:col-span-2">
+                
+                <!-- REVENUE WIDGET -->
+                <div id="revenueWidgetWrapper" class="bg-[#111] border border-[#DAA520] rounded-xl p-4 mb-6 shadow-[0_0_15px_rgba(218,165,32,0.15)] flex justify-between items-center transition-all duration-300">
+                    <div>
+                        <h3 class="text-gray-400 text-sm font-medium uppercase tracking-wider">Total Revenue Collected</h3>
+                        <p class="text-3xl font-bold text-[#FFD700]" id="totalRevenueDisplay">₹0.00</p>
+                    </div>
+                    <div class="p-3 bg-[#1a1a1a] rounded-full border border-gray-700">
+                        <svg class="w-8 h-8 text-[#DAA520]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </div>
+                </div>
+
+                <div class="bg-[#111] border border-[#DAA520] rounded-xl p-6 shadow-[0_0_15px_rgba(218,165,32,0.15)] h-full flex flex-col">
+                    <div class="flex flex-wrap justify-between items-center gap-3 mb-6 border-b border-[#DAA520] pb-3">
+                        <h2 class="text-2xl font-semibold">Patient Dashboard</h2>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="exportPdfBtn" class="bg-blue-900/50 hover:bg-blue-800 border border-blue-500 text-blue-200 px-3 py-1.5 rounded text-xs transition-colors flex items-center shadow-md">
+                                <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                Export PDF
+                            </button>
+                            
+                            <!-- SUPABASE SYNC CONTROLS -->
+                            <div class="flex items-center space-x-2 bg-gray-900/70 border border-gray-700 px-2.5 py-1.5 rounded">
+                                <label class="text-xs text-gray-300 flex items-center cursor-pointer font-medium" title="Automatically sync encrypted data to Supabase on every change">
+                                    <input type="checkbox" id="autoSyncToggle" checked class="mr-1.5 rounded bg-[#1a1a1a] border-gray-600 text-[#DAA520] focus:ring-[#DAA520] h-3.5 w-3.5">
+                                    Auto-Sync
+                                </label>
+                                <button id="syncSupabaseBtn" class="bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500 text-emerald-200 px-2.5 py-1 rounded text-xs transition-colors flex items-center shadow-md">
+                                    <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                                    Sync Now
+                                </button>
+                                <button id="restoreSupabaseBtn" class="bg-amber-900/50 hover:bg-amber-800 border border-amber-500 text-amber-200 px-2.5 py-1 rounded text-xs transition-colors flex items-center shadow-md" title="Pull latest backup from Supabase">
+                                    <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"></path></svg>
+                                    Restore
+                                </button>
+                            </div>
+
+                            <span id="recordCount" class="text-xs bg-gray-800 px-3 py-1.5 rounded-full border border-gray-700">0 Records</span>
+                        </div>
+                    </div>
+
+                    <!-- Table Wrapper -->
+                    <div id="tableContainer" class="hidden flex-1 overflow-x-auto custom-scrollbar rounded-lg border border-gray-800">
+                        <table class="min-w-full divide-y divide-gray-800 text-sm">
+                            <thead class="bg-[#1a1a1a]">
+                                <tr>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Date</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Patient Name</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Age</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Contact</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Diagnosis</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Investigations</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Medications</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Paid</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Status</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium tracking-wider">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="patientTableBody" class="divide-y divide-gray-800 bg-[#0a0a0a]">
+                                <!-- Rows populated by JS -->
+                            </tbody>
+                        </table>
+                        
+                        <!-- Empty State -->
+                        <div id="emptyState" class="hidden p-8 text-center text-gray-500">
+                            <svg class="mx-auto h-12 w-12 text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            <p>No patient records found.</p>
+                            <p class="text-sm mt-1">Add a new record to see it here.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div> <!-- End of Data Management Section -->
+    </div>
+
+    <!-- Modal for viewing full prescription -->
+    <div id="viewModal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 hidden opacity-0 transition-opacity duration-300 p-4">
+        <div class="bg-[#111] border border-[#DAA520] rounded-xl p-6 max-w-lg w-full transform scale-95 transition-transform duration-300" id="viewModalContent">
+            <div class="flex justify-between items-start mb-4 border-b border-[#DAA520] pb-3">
+                <h3 class="text-xl font-bold text-[#FFD700]" id="modalTitle">Patient Details</h3>
+                <button id="closeModalBtn" class="text-gray-400 hover:text-white transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="space-y-3 text-gray-300">
+                <div>
+                    <strong class="text-[#DAA520] block mb-1">Diagnosis:</strong> 
+                    <div id="modalDiagnosis" class="bg-[#1a1a1a] p-3 rounded border border-gray-800"></div>
+                </div>
+                <div>
+                    <strong class="text-[#DAA520] block mb-1">Investigations:</strong> 
+                    <div id="modalInvestigations" class="bg-[#1a1a1a] p-3 rounded border border-gray-800"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <p><strong class="text-[#DAA520]">Paid:</strong> <span id="modalPaid"></span></p>
+                    <p><strong class="text-[#DAA520]">Method:</strong> <span id="modalMethod"></span></p>
+                    <p><strong class="text-[#DAA520]">Status:</strong> <span id="modalStatus"></span></p>
+                </div>
+                <div>
+                    <strong class="text-[#DAA520] block mb-1">Prescription / Medications:</strong>
+                    <div id="modalMeds" class="bg-[#1a1a1a] p-3 rounded border border-gray-800"></div>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button id="printRxBtn" class="bg-[#DAA520] hover:bg-[#FFD700] text-black font-bold px-4 py-2 rounded transition-colors flex items-center shadow-md">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    Print Rx
+                </button>
+                <button id="closeModalBottomBtn" class="bg-gray-800 hover:bg-gray-700 text-white px-4 py-2 rounded transition-colors border border-gray-600">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APPLICATION SCRIPT - LOCAL STORAGE + SUPABASE SYNC -->
+    <script>
+        // --- SUPABASE CONFIGURATION ---
+        const SUPABASE_URL = 'https://umiuaailgzzzkubtieil.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVtaXVhYWlsZ3p6emt1YnRpZWlsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxOTA1NTksImV4cCI6MjExMDc2NjU1OX0.Yi6cPJ24ly7dYDZ9FFbOzRM9OYShSRkl3tz_ccShaqk';
+        const SUPABASE_TABLE = 'clinic_backup';
+        const SUPABASE_RECORD_ID = 'shiv_clinic_main';
+
+        const supabaseClient = window.supabase
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+        
+        // --- LOCAL STORAGE KEYS ---
+        const DB_KEY_PATIENTS = "shiv_clinic_patients";
+        const DB_KEY_PROFILE = "shiv_clinic_profile";
+        const DB_KEY_MED_TEMPLATES = "shiv_clinic_med_templates";
+        
+        // --- ENCRYPTION SETUP ---
+        const E2E_SECRET = "shiv-clinic-master-key"; 
+        
+        function encryptData(text) {
+            if (!text) return "";
+            return CryptoJS.AES.encrypt(text.toString(), E2E_SECRET).toString();
+        }
+
+        function decryptData(ciphertext) {
+            if (!ciphertext) return "";
+            try {
+                const bytes = CryptoJS.AES.decrypt(ciphertext, E2E_SECRET);
+                const decryptedStr = bytes.toString(CryptoJS.enc.Utf8);
+                return decryptedStr || ciphertext; 
+            } catch (e) {
+                return ciphertext;
+            }
+        }
+
+        // Global state and UI elements
+        let patientRecords = [];
+        let medTemplates = [
+            "Paracetamol 500mg (1-1-1)",
+            "Amoxicillin 500mg (1-0-1)",
+            "Pantoprazole 40mg (1-0-0) AC"
+        ];
+        let currentViewPatientId = null;
+        let editingPatientId = null;
+        
+        // DOM Elements
+        const form = document.getElementById('patientForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const authStatus = document.getElementById('authStatus');
+        const tableBody = document.getElementById('patientTableBody');
+        const tableContainer = document.getElementById('tableContainer');
+        const emptyState = document.getElementById('emptyState');
+        const recordCount = document.getElementById('recordCount');
+        const totalRevenueDisplay = document.getElementById('totalRevenueDisplay');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toastMessage');
+        const toastIcon = document.getElementById('toastIcon');
+        const autoSyncToggle = document.getElementById('autoSyncToggle');
+
+        // Login & App UI Elements
+        const loginContainer = document.getElementById('loginContainer');
+        const appContainer = document.getElementById('appContainer');
+        const loginForm = document.getElementById('loginForm');
+        const loginError = document.getElementById('loginError');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const revenueWidgetWrapper = document.getElementById('revenueWidgetWrapper');
+        const currentUserDisplay = document.getElementById('currentUserDisplay');
+        
+        // Navigation & Profile UI Elements
+        const navDataManagement = document.getElementById('navDataManagement');
+        const navDoctorProfile = document.getElementById('navDoctorProfile');
+        const dataManagementSection = document.getElementById('dataManagementSection');
+        const doctorProfileSection = document.getElementById('doctorProfileSection');
+        const profileForm = document.getElementById('profileForm');
+        const saveProfileBtn = document.getElementById('saveProfileBtn');
+        const exportPdfBtn = document.getElementById('exportPdfBtn');
+        const syncSupabaseBtn = document.getElementById('syncSupabaseBtn');
+        const restoreSupabaseBtn = document.getElementById('restoreSupabaseBtn');
+
+        // Prescription & Modal Elements
+        const quickMedsContainer = document.getElementById('quickMedsContainer');
+        const newMedTemplateInput = document.getElementById('newMedTemplate');
+        const addMedTemplateBtn = document.getElementById('addMedTemplateBtn');
+        const medTemplatesList = document.getElementById('medTemplatesList');
+        const printRxBtn = document.getElementById('printRxBtn');
+
+        let currentUserRole = null;
+
+        const viewModal = document.getElementById('viewModal');
+        const viewModalContent = document.getElementById('viewModalContent');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const closeModalBottomBtn = document.getElementById('closeModalBottomBtn');
+
+        // Set default date to today
+        document.getElementById('patientDate').valueAsDate = new Date();
+
+        // --- SUPABASE SYNC FUNCTIONS ---
+        async function pushToSupabase(isAuto = false) {
+            if (!supabaseClient) {
+                if (!isAuto) showToast("Supabase library not loaded.", true);
+                return;
+            }
+
+            const origBtnHtml = syncSupabaseBtn.innerHTML;
+            if (!isAuto) {
+                syncSupabaseBtn.disabled = true;
+                syncSupabaseBtn.textContent = "Syncing...";
+            }
+            authStatus.textContent = "Syncing encrypted data to Supabase...";
+            authStatus.className = "mt-1 text-xs text-yellow-400";
+
+            try {
+                const snapshot = {
+                    [DB_KEY_PATIENTS]: localStorage.getItem(DB_KEY_PATIENTS) || '[]',
+                    [DB_KEY_PROFILE]: localStorage.getItem(DB_KEY_PROFILE) || '',
+                    [DB_KEY_MED_TEMPLATES]: localStorage.getItem(DB_KEY_MED_TEMPLATES) || JSON.stringify(medTemplates)
+                };
+
+                const { error } = await supabaseClient
+                    .from(SUPABASE_TABLE)
+                    .upsert({
+                        id: SUPABASE_RECORD_ID,
+                        payload: JSON.stringify(snapshot),
+                        updated_at: new Date().toISOString()
+                    });
+
+                if (error) {
+                    console.error("Supabase Push Error:", error);
+                    authStatus.textContent = "Supabase sync error: " + error.message;
+                    authStatus.className = "mt-1 text-xs text-red-400";
+                    showToast("Supabase sync failed: " + error.message, true);
+                } else {
+                    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    authStatus.textContent = `Connected • Synced to Supabase at ${timeStr}`;
+                    authStatus.className = "mt-1 text-xs text-green-500";
+                    if (!isAuto) showToast("Synced securely to Supabase!");
+                }
+            } catch (err) {
+                console.error("Supabase Push Exception:", err);
+                authStatus.textContent = "Supabase offline (saved locally)";
+                authStatus.className = "mt-1 text-xs text-red-400";
+                if (!isAuto) showToast("Could not reach Supabase.", true);
+            } finally {
+                if (!isAuto) {
+                    syncSupabaseBtn.disabled = false;
+                    syncSupabaseBtn.innerHTML = origBtnHtml;
+                }
+            }
+        }
+
+        async function pullFromSupabase(silent = false) {
+            if (!supabaseClient) {
+                if (!silent) showToast("Supabase library not loaded.", true);
+                return;
+            }
+
+            const origBtnHtml = restoreSupabaseBtn.innerHTML;
+            if (!silent) {
+                restoreSupabaseBtn.disabled = true;
+                restoreSupabaseBtn.textContent = "Restoring...";
+            }
+
+            try {
+                const { data, error } = await supabaseClient
+                    .from(SUPABASE_TABLE)
+                    .select('payload, updated_at')
+                    .eq('id', SUPABASE_RECORD_ID)
+                    .single();
+
+                if (error) {
+                    console.error("Supabase Pull Error:", error);
+                    if (!silent) showToast("No cloud backup found or pull failed.", true);
+                    return;
+                }
+
+                if (data && data.payload) {
+                    const snapshot = JSON.parse(data.payload);
+                    if (snapshot[DB_KEY_PATIENTS]) localStorage.setItem(DB_KEY_PATIENTS, snapshot[DB_KEY_PATIENTS]);
+                    if (snapshot[DB_KEY_PROFILE]) localStorage.setItem(DB_KEY_PROFILE, snapshot[DB_KEY_PROFILE]);
+                    if (snapshot[DB_KEY_MED_TEMPLATES]) localStorage.setItem(DB_KEY_MED_TEMPLATES, snapshot[DB_KEY_MED_TEMPLATES]);
+
+                    loadDoctorProfile();
+                    loadMedTemplates();
+                    loadPatients();
+
+                    const updatedStr = data.updated_at
+                        ? new Date(data.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        : 'just now';
+                    authStatus.textContent = `Connected • Restored from Supabase (${updatedStr})`;
+                    authStatus.className = "mt-1 text-xs text-green-500";
+                    if (!silent) showToast("Cloud data restored from Supabase!");
+                }
+            } catch (err) {
+                console.error("Supabase Pull Exception:", err);
+                if (!silent) showToast("Restore failed.", true);
+            } finally {
+                if (!silent) {
+                    restoreSupabaseBtn.disabled = false;
+                    restoreSupabaseBtn.innerHTML = origBtnHtml;
+                }
+            }
+        }
+
+        syncSupabaseBtn.addEventListener('click', () => pushToSupabase(false));
+        restoreSupabaseBtn.addEventListener('click', () => {
+            if (confirm("Restore latest backup from Supabase? This will overwrite local data with your cloud backup.")) {
+                pullFromSupabase(false);
+            }
+        });
+
+        // --- Prescription Templates Logic ---
+        function loadMedTemplates() {
+            const stored = localStorage.getItem(DB_KEY_MED_TEMPLATES);
+            if (stored) {
+                try { medTemplates = JSON.parse(stored); } catch(e) {}
+            }
+            renderMedTemplates();
+        }
+
+        function saveMedTemplates() {
+            localStorage.setItem(DB_KEY_MED_TEMPLATES, JSON.stringify(medTemplates));
+            renderMedTemplates();
+            if (autoSyncToggle && autoSyncToggle.checked) pushToSupabase(true);
+        }
+
+        function renderMedTemplates() {
+            quickMedsContainer.innerHTML = '';
+            medTemplates.forEach((med) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'bg-gray-800 text-[#DAA520] text-xs px-2 py-1 rounded border border-gray-700 hover:bg-gray-700 hover:text-[#FFD700] transition-colors';
+                btn.textContent = med;
+                btn.addEventListener('click', () => {
+                    const medInput = document.getElementById('patientMeds');
+                    const val = medInput.value;
+                    medInput.value = val ? val + '\n' + med : med;
+                });
+                quickMedsContainer.appendChild(btn);
+            });
+
+            medTemplatesList.innerHTML = '';
+            medTemplates.forEach((med, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'flex items-center bg-[#1a1a1a] border border-gray-700 text-[#FFD700] text-sm px-3 py-1.5 rounded-full';
+                tag.innerHTML = `
+                    <span>${escapeHTML(med)}</span>
+                    <button type="button" class="ml-2 text-gray-500 hover:text-red-500 transition-colors" data-idx="${index}">&times;</button>
+                `;
+                tag.querySelector('button').addEventListener('click', (e) => {
+                    medTemplates.splice(e.currentTarget.dataset.idx, 1);
+                    saveMedTemplates();
+                });
+                medTemplatesList.appendChild(tag);
+            });
+        }
+
+        addMedTemplateBtn.addEventListener('click', () => {
+            const val = newMedTemplateInput.value.trim();
+            if (val && !medTemplates.includes(val)) {
+                medTemplates.push(val);
+                saveMedTemplates();
+                newMedTemplateInput.value = '';
+                showToast("Prescription template added.");
+            }
+        });
+
+        // Login & Role Management Logic
+        loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const u = document.getElementById('username').value.trim();
+            const p = document.getElementById('password').value.trim();
+
+            if (u === 'admin' && p === 'admin123') {
+                currentUserRole = 'admin';
+                handleSuccessfulLogin();
+            } else if (u === 'consultant' && p === 'consultant123') {
+                currentUserRole = 'consultant';
+                handleSuccessfulLogin();
+            } else if (u === 'rutvik3129@gmail.com' && p === 'Rutvik@12345') {
+                currentUserRole = 'admin'; 
+                handleSuccessfulLogin();
+            } else {
+                loginError.classList.remove('hidden');
+            }
+        });
+
+        function handleSuccessfulLogin() {
+            loginError.classList.add('hidden');
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            
+            loginContainer.classList.add('hidden');
+            appContainer.classList.remove('hidden');
+            
+            currentUserDisplay.textContent = currentUserRole;
+
+            if (currentUserRole === 'consultant') {
+                revenueWidgetWrapper.classList.add('hidden');
+            } else {
+                revenueWidgetWrapper.classList.remove('hidden');
+            }
+
+            initializeAppSystem();
+        }
+
+        logoutBtn.addEventListener('click', () => {
+            appContainer.classList.add('hidden');
+            loginContainer.classList.remove('hidden');
+            currentUserRole = null;
+            form.reset();
+            resetEditState();
+            profileForm.reset();
+            document.getElementById('patientDate').valueAsDate = new Date();
+            switchTab('dataManagement'); 
+        });
+
+        // --- Tabs Logic ---
+        function switchTab(tabName) {
+            if (tabName === 'dataManagement') {
+                dataManagementSection.classList.remove('hidden');
+                doctorProfileSection.classList.add('hidden');
+                
+                navDataManagement.classList.replace('text-gray-400', 'text-[#DAA520]');
+                navDataManagement.classList.replace('border-transparent', 'border-[#DAA520]');
+                navDataManagement.classList.remove('hover:text-[#FFD700]');
+
+                navDoctorProfile.classList.replace('text-[#DAA520]', 'text-gray-400');
+                navDoctorProfile.classList.replace('border-[#DAA520]', 'border-transparent');
+                navDoctorProfile.classList.add('hover:text-[#FFD700]');
+            } else if (tabName === 'doctorProfile') {
+                dataManagementSection.classList.add('hidden');
+                doctorProfileSection.classList.remove('hidden');
+                
+                navDoctorProfile.classList.replace('text-gray-400', 'text-[#DAA520]');
+                navDoctorProfile.classList.replace('border-transparent', 'border-[#DAA520]');
+                navDoctorProfile.classList.remove('hover:text-[#FFD700]');
+
+                navDataManagement.classList.replace('text-[#DAA520]', 'text-gray-400');
+                navDataManagement.classList.replace('border-[#DAA520]', 'border-transparent');
+                navDataManagement.classList.add('hover:text-[#FFD700]');
+            }
+        }
+
+        navDataManagement.addEventListener('click', () => switchTab('dataManagement'));
+        navDoctorProfile.addEventListener('click', () => switchTab('doctorProfile'));
+
+        // --- Profile Local DB Logic ---
+        function loadDoctorProfile() {
+            const profileDataStr = localStorage.getItem(DB_KEY_PROFILE);
+            if (profileDataStr) {
+                try {
+                    const data = JSON.parse(profileDataStr);
+                    document.getElementById('profName').value = decryptData(data.name) || '';
+                    document.getElementById('profSpec').value = decryptData(data.specialization) || '';
+                    document.getElementById('profContact').value = decryptData(data.contact) || '';
+                    document.getElementById('profEmail').value = decryptData(data.email) || '';
+                    document.getElementById('profAddress').value = decryptData(data.address) || '';
+                    document.getElementById('profBio').value = decryptData(data.bio) || '';
+                } catch (e) {
+                    console.error("Failed to parse local profile data");
+                }
+            }
+        }
+
+        profileForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            saveProfileBtn.disabled = true;
+            saveProfileBtn.textContent = 'Saving...';
+            
+            const profileData = {
+                name: encryptData(document.getElementById('profName').value.trim()),
+                specialization: encryptData(document.getElementById('profSpec').value.trim()),
+                contact: encryptData(document.getElementById('profContact').value.trim()),
+                email: encryptData(document.getElementById('profEmail').value.trim()),
+                address: encryptData(document.getElementById('profAddress').value.trim()),
+                bio: encryptData(document.getElementById('profBio').value.trim()),
+                updatedAt: new Date().toISOString()
+            };
+
+            localStorage.setItem(DB_KEY_PROFILE, JSON.stringify(profileData));
+            showToast("Doctor profile updated!");
+            if (autoSyncToggle && autoSyncToggle.checked) pushToSupabase(true);
+            
+            saveProfileBtn.disabled = false;
+            saveProfileBtn.textContent = 'Save Profile Information';
+        });
+
+        // Initialize Local Storage + Supabase
+        async function initializeAppSystem() {
+            authStatus.textContent = "Connected to Local Storage + Supabase";
+            authStatus.className = "mt-1 text-xs text-green-500";
+            submitBtn.disabled = false;
+            
+            loadDoctorProfile();
+            loadMedTemplates();
+            loadPatients();
+
+            // If this browser has no local patient records yet, pull from Supabase automatically
+            const localPatients = localStorage.getItem(DB_KEY_PATIENTS);
+            if (!localPatients || localPatients === '[]') {
+                await pullFromSupabase(true);
+            }
+        }
+
+        // Load data from Local Storage
+        function loadPatients() {
+            const rawData = localStorage.getItem(DB_KEY_PATIENTS);
+            let encryptedRecords = [];
+            
+            if (rawData) {
+                try {
+                    encryptedRecords = JSON.parse(rawData);
+                } catch (e) {
+                    console.error("Failed to parse local patient data");
+                    encryptedRecords = [];
+                }
+            }
+
+            patientRecords = encryptedRecords.map(data => ({
+                id: data.id,
+                name: decryptData(data.name),
+                age: decryptData(data.age),
+                date: data.date, 
+                contact: decryptData(data.contact),
+                amountPaid: parseFloat(decryptData(data.amountPaid)) || 0,
+                paymentMethod: decryptData(data.paymentMethod),
+                paymentStatus: decryptData(data.paymentStatus),
+                diagnosis: decryptData(data.diagnosis),
+                investigations: decryptData(data.investigations),
+                medications: decryptData(data.medications),
+                createdAt: data.createdAt
+            }));
+
+            patientRecords.sort((a, b) => new Date(b.date) - new Date(a.date));
+            renderTable();
+        }
+
+        // Save raw encrypted array to Local Storage + trigger Supabase sync
+        function savePatientsToLocal(recordsArray) {
+            localStorage.setItem(DB_KEY_PATIENTS, JSON.stringify(recordsArray));
+            loadPatients();
+            if (autoSyncToggle && autoSyncToggle.checked) {
+                pushToSupabase(true);
+            }
+        }
+
+        // Render Table UI
+        function renderTable() {
+            tableContainer.classList.remove('hidden');
+            
+            tableBody.innerHTML = '';
+            recordCount.textContent = `${patientRecords.length} Record${patientRecords.length !== 1 ? 's' : ''}`;
+
+            let totalRevenue = 0;
+
+            if (patientRecords.length === 0) {
+                emptyState.classList.remove('hidden');
+                tableBody.classList.add('hidden');
+                totalRevenueDisplay.textContent = '₹0.00';
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tableBody.classList.remove('hidden');
+
+            patientRecords.forEach(patient => {
+                totalRevenue += (parseFloat(patient.amountPaid) || 0);
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-[#1a1a1a] transition-colors group";
+                
+                const dateObj = new Date(patient.date);
+                const formattedDate = dateObj.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+                const medsPreview = patient.medications ? patient.medications.replace(/\n/g, ', ') : 'None';
+
+                let statusColor = "text-gray-400";
+                if (patient.paymentStatus === "Fully Paid") statusColor = "text-green-500";
+                if (patient.paymentStatus === "Partial") statusColor = "text-yellow-500";
+                if (patient.paymentStatus === "Pending") statusColor = "text-red-500";
+
+                tr.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap text-gray-300">${formattedDate}</td>
+                    <td class="px-4 py-3 font-medium text-[#FFD700]">${escapeHTML(patient.name)}</td>
+                    <td class="px-4 py-3 text-gray-300">${escapeHTML(patient.age.toString())}</td>
+                    <td class="px-4 py-3 text-gray-300">${escapeHTML(patient.contact)}</td>
+                    <td class="px-4 py-3 text-gray-300 truncate max-w-[150px]" title="${escapeHTML(patient.diagnosis)}">${escapeHTML(patient.diagnosis)}</td>
+                    <td class="px-4 py-3 text-gray-300 truncate max-w-[150px]" title="${escapeHTML(patient.investigations)}">${escapeHTML(patient.investigations || 'None')}</td>
+                    <td class="px-4 py-3 text-gray-300 truncate max-w-[200px]" title="${escapeHTML(patient.medications)}">${escapeHTML(medsPreview)}</td>
+                    <td class="px-4 py-3 text-gray-300">₹${escapeHTML(patient.amountPaid?.toString() || '0')}</td>
+                    <td class="px-4 py-3 ${statusColor} font-medium">${escapeHTML(patient.paymentStatus || 'N/A')}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        <button class="view-btn text-[#DAA520] hover:text-[#FFD700] mr-3 transition-colors" data-id="${patient.id}" title="View Details">
+                            <svg class="w-5 h-5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        </button>
+                        <button class="edit-btn text-blue-500 hover:text-blue-400 mr-3 transition-colors opacity-50 group-hover:opacity-100" data-id="${patient.id}" title="Edit Record">
+                            <svg class="w-5 h-5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                        </button>
+                        <button class="delete-btn text-gray-600 hover:text-red-500 transition-colors opacity-50 group-hover:opacity-100" data-id="${patient.id}" title="Delete Record">
+                            <svg class="w-5 h-5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            totalRevenueDisplay.textContent = `₹${totalRevenue.toFixed(2)}`;
+
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => openModal(e.currentTarget.dataset.id));
+            });
+            document.querySelectorAll('.edit-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => editRecord(e.currentTarget.dataset.id));
+            });
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => deleteRecord(e.currentTarget.dataset.id));
+            });
+        }
+
+        function editRecord(docId) {
+            const patient = patientRecords.find(p => p.id === docId);
+            if (!patient) return;
+
+            editingPatientId = docId;
+            
+            document.getElementById('patientName').value = patient.name;
+            document.getElementById('patientAge').value = patient.age;
+            document.getElementById('patientDate').value = patient.date;
+            document.getElementById('patientContact').value = patient.contact;
+            document.getElementById('amountPaid').value = patient.amountPaid || 0;
+            document.getElementById('paymentMethod').value = patient.paymentMethod || 'Cash';
+            document.getElementById('paymentStatus').value = patient.paymentStatus || 'Fully Paid';
+            document.getElementById('patientDiagnosis').value = patient.diagnosis || '';
+            document.getElementById('patientInvestigations').value = patient.investigations || '';
+            document.getElementById('patientMeds').value = patient.medications || '';
+
+            submitBtn.textContent = "Update Record";
+            submitBtn.classList.remove('bg-[#DAA520]', 'hover:bg-[#FFD700]', 'text-black');
+            submitBtn.classList.add('bg-blue-600', 'hover:bg-blue-500', 'text-white');
+            
+            document.getElementById('patientForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function resetEditState() {
+            editingPatientId = null;
+            submitBtn.textContent = "Save Record";
+            submitBtn.classList.remove('bg-blue-600', 'hover:bg-blue-500', 'text-white');
+            submitBtn.classList.add('bg-[#DAA520]', 'hover:bg-[#FFD700]', 'text-black');
+        }
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Saving...";
+
+            const patientData = {
+                id: editingPatientId ? editingPatientId : "pat_" + new Date().getTime(),
+                name: encryptData(document.getElementById('patientName').value.trim()),
+                age: encryptData(parseInt(document.getElementById('patientAge').value).toString()),
+                date: document.getElementById('patientDate').value,
+                contact: encryptData(document.getElementById('patientContact').value.trim()),
+                amountPaid: encryptData((parseFloat(document.getElementById('amountPaid').value) || 0).toString()),
+                paymentMethod: encryptData(document.getElementById('paymentMethod').value),
+                paymentStatus: encryptData(document.getElementById('paymentStatus').value),
+                diagnosis: encryptData(document.getElementById('patientDiagnosis').value.trim()),
+                investigations: encryptData(document.getElementById('patientInvestigations').value.trim()),
+                medications: encryptData(document.getElementById('patientMeds').value.trim()),
+                createdAt: new Date().toISOString()
+            };
+
+            const rawData = localStorage.getItem(DB_KEY_PATIENTS);
+            let records = [];
+            if (rawData) {
+                try { records = JSON.parse(rawData); } catch(e) {}
+            }
+            
+            if (editingPatientId) {
+                const index = records.findIndex(r => r.id === editingPatientId);
+                if (index !== -1) {
+                    patientData.createdAt = records[index].createdAt;
+                    records[index] = patientData;
+                }
+                showToast("Patient record updated!");
+            } else {
+                records.push(patientData);
+                showToast("Patient record saved!");
+            }
+
+            savePatientsToLocal(records);
+            
+            form.reset();
+            document.getElementById('patientDate').valueAsDate = new Date(); 
+            resetEditState();
+            submitBtn.disabled = false;
+        });
+
+        function deleteRecord(docId) {
+            if (!confirm("Delete this patient record?")) return;
+            const rawData = localStorage.getItem(DB_KEY_PATIENTS);
+            if (!rawData) return;
+            
+            try {
+                let records = JSON.parse(rawData);
+                records = records.filter(r => r.id !== docId);
+                savePatientsToLocal(records);
+                showToast("Record deleted.");
+            } catch (error) {
+                console.error("Error deleting document:", error);
+                showToast("Failed to delete record.", true);
+            }
+        }
+
+        // --- PDF Export Logic ---
+        exportPdfBtn.addEventListener('click', () => {
+            if (patientRecords.length === 0) {
+                showToast("No patient records to export.", true);
+                return;
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF('landscape'); 
+
+                doc.setFontSize(18);
+                doc.setTextColor(218, 165, 32); 
+                doc.text("Shiv Clinic - Secure Patient Records", 14, 22);
+                
+                doc.setFontSize(10);
+                doc.setTextColor(100, 100, 100);
+                doc.text(`Exported By: ${currentUserDisplay.textContent}  |  Generated on: ${new Date().toLocaleString()}`, 14, 30);
+
+                const tableColumn = ["Date", "Name", "Age", "Contact", "Diagnosis", "Investigations", "Medications", "Paid", "Status"];
+                const tableRows = [];
+
+                patientRecords.forEach(patient => {
+                    const paid = parseFloat(patient.amountPaid) || 0;
+                    const medsForPdf = patient.medications ? patient.medications.replace(/\n/g, ', ') : 'None';
+                    
+                    tableRows.push([
+                        new Date(patient.date).toLocaleDateString(),
+                        patient.name,
+                        patient.age.toString(),
+                        patient.contact,
+                        patient.diagnosis,
+                        patient.investigations || 'None',
+                        medsForPdf,
+                        `Rs. ${paid.toFixed(2)}`,
+                        patient.paymentStatus || 'N/A'
+                    ]);
+                });
+
+                doc.autoTable({
+                    head: [tableColumn],
+                    body: tableRows,
+                    startY: 40,
+                    theme: 'grid',
+                    styles: { fontSize: 9, cellPadding: 3 },
+                    headStyles: { fillColor: [20, 20, 20], textColor: [218, 165, 32], fontStyle: 'bold' },
+                    alternateRowStyles: { fillColor: [245, 245, 245] }
+                });
+
+                doc.save('ShivClinic_Patient_Records.pdf');
+                showToast("PDF exported successfully!");
+
+            } catch (error) {
+                console.error("PDF Export Error:", error);
+                showToast("Failed to generate PDF document.", true);
+            }
+        });
+
+        function openModal(docId) {
+            currentViewPatientId = docId;
+            const patient = patientRecords.find(p => p.id === docId);
+            if (!patient) return;
+
+            const paid = parseFloat(patient.amountPaid) || 0;
+
+            const diagItems = patient.diagnosis.split(',').filter(d => d.trim()).map(d => `<li>${escapeHTML(d.trim())}</li>`).join('');
+            const invItems = (patient.investigations || '').split(',').filter(d => d.trim()).map(d => `<li>${escapeHTML(d.trim())}</li>`).join('');
+            const medItems = patient.medications.split('\n').filter(m => m.trim()).map(m => `<li>${escapeHTML(m.trim())}</li>`).join('');
+
+            document.getElementById('modalTitle').textContent = `${patient.name} (${patient.age} yrs) - ${patient.date}`;
+            document.getElementById('modalDiagnosis').innerHTML = `<ul class="list-disc pl-5">${diagItems || '<li>None</li>'}</ul>`;
+            document.getElementById('modalInvestigations').innerHTML = `<ul class="list-disc pl-5">${invItems || '<li>None</li>'}</ul>`;
+            document.getElementById('modalPaid').textContent = `₹${paid}`;
+            document.getElementById('modalMethod').textContent = patient.paymentMethod || 'N/A';
+            document.getElementById('modalStatus').textContent = patient.paymentStatus || 'N/A';
+            document.getElementById('modalMeds').innerHTML = `<ul class="list-decimal pl-5 space-y-1">${medItems || '<li>None</li>'}</ul>`;
+
+            viewModal.classList.remove('hidden');
+            setTimeout(() => {
+                viewModal.classList.remove('opacity-0');
+                viewModalContent.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeModal() {
+            viewModal.classList.add('opacity-0');
+            viewModalContent.classList.add('scale-95');
+            setTimeout(() => {
+                viewModal.classList.add('hidden');
+            }, 300);
+        }
+
+        closeModalBtn.addEventListener('click', closeModal);
+        closeModalBottomBtn.addEventListener('click', closeModal);
+        viewModal.addEventListener('click', (e) => {
+            if (e.target === viewModal) closeModal();
+        });
+
+        // Print Rx Logic
+        printRxBtn.addEventListener('click', () => {
+            if (!currentViewPatientId) return;
+            const patient = patientRecords.find(p => p.id === currentViewPatientId);
+            if (!patient) return;
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                const profileDataStr = localStorage.getItem(DB_KEY_PROFILE);
+                let drName = "Shiv Clinic";
+                let drSpec = "General Physician";
+                let drContact = "";
+                let drAddress = "";
+                if (profileDataStr) {
+                    try {
+                        const pd = JSON.parse(profileDataStr);
+                        drName = decryptData(pd.name) || drName;
+                        drSpec = decryptData(pd.specialization) || drSpec;
+                        drContact = decryptData(pd.contact) || drContact;
+                        drAddress = decryptData(pd.address) || drAddress;
+                    } catch (e) {}
+                }
+
+                doc.setFontSize(22);
+                doc.setTextColor(218, 165, 32); 
+                doc.text(drName, 14, 20);
+                
+                doc.setFontSize(12);
+                doc.setTextColor(100, 100, 100);
+                doc.text(drSpec, 14, 28);
+                if (drContact) doc.text(`Phone: ${drContact}`, 14, 34);
+                if (drAddress) {
+                    const splitAddress = doc.splitTextToSize(drAddress, 80);
+                    doc.text(splitAddress, 120, 20);
+                }
+
+                doc.setDrawColor(218, 165, 32);
+                doc.setLineWidth(0.5);
+                doc.line(14, 45, 196, 45);
+
+                doc.setFontSize(11);
+                doc.setTextColor(40, 40, 40);
+                doc.text(`Patient Name: ${patient.name}`, 14, 55);
+                doc.text(`Age: ${patient.age} yrs`, 140, 55);
+                doc.text(`Date: ${new Date(patient.date).toLocaleDateString()}`, 140, 62);
+                
+                let currentY = 62;
+                doc.text(`Diagnosis: ${patient.diagnosis}`, 14, currentY);
+                
+                if (patient.investigations) {
+                    currentY += 7;
+                    doc.text(`Investigations: ${patient.investigations}`, 14, currentY);
+                }
+
+                currentY += 6;
+                doc.line(14, currentY, 196, currentY);
+
+                currentY += 14;
+                doc.setFontSize(24);
+                doc.setTextColor(0, 0, 0);
+                doc.text("Rx", 14, currentY);
+
+                doc.setFontSize(12);
+                const meds = patient.medications.split('\n').filter(m => m.trim());
+                let startY = currentY + 13;
+                meds.forEach((med, idx) => {
+                    doc.text(`${idx + 1}. ${med.trim()}`, 20, startY);
+                    startY += 10;
+                });
+
+                doc.setFontSize(10);
+                doc.setTextColor(150, 150, 150);
+                doc.text("Generated by Shiv Clinic Portal", 14, 285);
+
+                doc.autoPrint();
+                window.open(doc.output('bloburl'), '_blank');
+                
+            } catch(e) {
+                console.error(e);
+                showToast("Failed to generate prescription PDF.", true);
+            }
+        });
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag] || tag)
+            );
+        }
+
+        // Toast Notification System
+        let toastTimeout;
+        function showToast(message, isError = false) {
+            toastMessage.textContent = message;
+            
+            if (isError) {
+                toast.classList.replace('border-[#DAA520]', 'border-red-500');
+                toast.classList.replace('text-[#FFD700]', 'text-red-400');
+                toastIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>`;
+            } else {
+                toast.classList.replace('border-red-500', 'border-[#DAA520]');
+                toast.classList.replace('text-red-400', 'text-[#FFD700]');
+                toastIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>`;
+            }
+
+            toast.classList.remove('translate-y-[-150%]', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-[-150%]', 'opacity-0');
+            }, 4000);
+        }
+
+        // --- PROGRESSIVE WEB APP (PWA) LOGIC ---
+        const manifest = {
+            "name": "Shiv Clinic Patient Portal",
+            "short_name": "Shiv Clinic",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#000000",
+            "theme_color": "#DAA520",
+            "icons": [{
+                "src": "https://cdn-icons-png.flaticon.com/512/3063/3063206.png",
+                "sizes": "512x512",
+                "type": "image/png"
+            }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+        document.getElementById('manifest-link').href = URL.createObjectURL(manifestBlob);
+
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                self.addEventListener('install', (e) => { self.skipWaiting(); });
+                self.addEventListener('activate', (e) => { e.waitUntil(clients.claim()); });
+                self.addEventListener('fetch', (e) => { });
+            `;
+            const swBlob = new Blob([swCode], {type: 'application/javascript'});
+            navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(err => console.log("SW Reg failed:", err));
+        }
+
+        let deferredPrompt;
+        const installAppBtn = document.getElementById('installAppBtn');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            installAppBtn.classList.remove('hidden');
+        });
+
+        installAppBtn.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    installAppBtn.classList.add('hidden');
+                }
+                deferredPrompt = null;
+            }
+        });
+
+        window.addEventListener('appinstalled', () => {
+            installAppBtn.classList.add('hidden');
+            showToast("App installed successfully to your device!");
+        });
+
+    </script>
+</body>
+</html>
